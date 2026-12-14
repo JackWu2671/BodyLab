@@ -19,7 +19,9 @@ def render(data, font_path):
     if len(days) != 7:
         raise ValueError("周总结需要 7 天的数据")
     dates = [start + timedelta(days=i) for i in range(7)]
-    image = Image.new("RGB", (1120, 2150), "#eff4ef")
+    next_week = data.get("next_week", [])
+    section_height = 70 + 34 * len(next_week) if next_week else 0
+    image = Image.new("RGB", (1120, 2150 + section_height), "#eff4ef")
     draw = ImageDraw.Draw(image)
 
     @lru_cache
@@ -75,6 +77,11 @@ def render(data, font_path):
             else:
                 panel(x, y + 42, 286, 148, "#e5ece7")
                 text(x + 17, y + 102, "无照片" if filename else label, 21, "#56736a")
+    if next_week:
+        panel(32, 2130, 1056, section_height, "#d7ebde")
+        text(55, 2146, "下周调整", 28)
+        for i, item in enumerate(next_week):
+            text(55, 2191 + i * 34, item, 20)
     return image
 
 
