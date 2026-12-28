@@ -101,14 +101,7 @@
         "value": 18.7
       }
     ],
-    "waist_cm": [
-      {
-        "date": "2026-12-09",
-        "value": 85.0,
-        "comparable": false,
-        "note": "测量位置待确认"
-      }
-    ]
+    "waist_cm": []
   },
   "training_table": [
     {

@@ -39,7 +39,8 @@ def collect_body_trends(end):
         if len(row) < 6 or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", row[0]):
             continue
         day, weight, fat, _, waist, notes = row[:6]
-        if date.fromisoformat(day) > end:
+        measured = date.fromisoformat(day)
+        if measured.weekday() != 0 or measured > end:
             continue
         for key, value in (
             ("weight_kg", measurement(weight)),
@@ -50,7 +51,11 @@ def collect_body_trends(end):
                 continue
             point = {"date": day, "value": value}
             if key == "waist_cm":
-                point["comparable"] = "待确认" not in notes
+                if "实测于 12/15" in notes and day == "2026-12-14":
+                    point["measured_on"] = "2026-12-15"
+                    if date.fromisoformat(point["measured_on"]) > end:
+                        continue
+                point["comparable"] = not any(flag in notes for flag in ("待确认", "未确认"))
                 if not point["comparable"]:
                     point["note"] = "测量位置待确认"
             trends[key].append(point)
@@ -84,6 +89,30 @@ def meal_photos(folder, markdown):
         if path.is_file() and path not in seen:
             photos.append({"label": meal, "path": path.relative_to(ROOT).as_posix()})
     return photos
+
+
+def food_summary(markdown):
+    rows = list(table_rows(section(markdown, "饮食与热量") or section(markdown, "饮食")))
+    for i, header in enumerate(rows):
+        if header[0] != "日期":
+            continue
+        parts = []
+        for key, label, unit in (("摄入", "日均记录", "千卡"), ("缺口", "估算日均缺口", "千卡"),
+                                 ("蛋白质", "蛋白质均值", "g")):
+            col = next((j for j, name in enumerate(header) if key in name), None)
+            values = []
+            if col is not None:
+                for row in rows[i + 2:]:
+                    if not re.search(r"\d{1,2}/\d{1,2}", row[0]):
+                        break
+                    if col < len(row) and (value := measurement(row[col])) is not None:
+                        values.append(value)
+            if values:
+                parts.append(f"{len(values)} 天{label}约 {sum(values)/len(values):.0f} {unit}")
+            else:
+                parts.append(label + "暂无数据")
+        return f"{parts[0]}，{parts[1]}。{parts[2]}。"
+    return "本周暂无逐日饮食统计。"
 
 
 def collect(start, output):
@@ -121,6 +150,9 @@ def collect(start, output):
         "meal_photos": meals,
         "review_markdown": read_markdown(output.with_name("复盘.md")).strip(),
     })
+    if not data.get("food_note") or data.get("food_note_auto"):
+        data["food_note"] = food_summary(data["review_markdown"])
+        data["food_note_auto"] = True
     output.parent.mkdir(parents=True, exist_ok=True)
     with NamedTemporaryFile(mode="w", encoding="utf-8", dir=output.parent, delete=False) as temporary:
         temporary_path = Path(temporary.name)
@@ -251,7 +283,13 @@ def render_week(data, font_path):
     heights = [max(72, max(map(len, row)) * 33 + 28) for row in table]
     training_image, draw = canvas(690 + sum(heights) + 48, "身体趋势与训练")
     heading(draw, 190, "身体趋势")
-    draw.text((49, 240), "从起始记录到周后晨测。空心点表示腰围测量位置待确认。", muted, font=font(22))
+    caption = "仅比较周一晨测。"
+    waist = data["body_trends"]["waist_cm"]
+    if any(p.get("measured_on") for p in waist):
+        caption += "12/14 栏的腰围基线实测于 12/15。"
+    if any(not p.get("comparable", True) for p in waist):
+        caption += "空心点表示腰围测量位置待确认。"
+    draw.text((49, 240), caption, muted, font=font(22))
 
     for index, (key, label, unit) in enumerate((
         ("weight_kg", "晨重", "kg"),
@@ -314,7 +352,7 @@ def render_week(data, font_path):
     review_height = sum(len(lines) * (size + 9) + 10 for size, lines in review)
     food_image, draw = canvas(334 + gallery_height, "本周饮食照片")
     heading(draw, 190, "本周饮食")
-    text_lines(draw, 49, 239, wrap(data.get("food_note", ""), 22, 1120), 22, muted)
+    text_lines(draw, 49, 239, wrap(data.get("food_note") or food_summary(data["review_markdown"]), 22, 1120), 22, muted)
     y = 290
     for day in data["meal_photos"]:
         draw.text((48, y), day["date"][5:].replace("-", "/"), accent, font=font(28))
