@@ -8,8 +8,43 @@ import re
 from tempfile import NamedTemporaryFile
 
 
-ROOT = Path(__file__).resolve().parents[1]
-MAC_FONT = "/System/Library/Fonts/Hiragino Sans GB.ttc"
+if __package__:
+    from . import workspace
+else:
+    import workspace
+
+FONT_CANDIDATES = (
+    "/System/Library/Fonts/Hiragino Sans GB.ttc",
+    "/System/Library/Fonts/PingFang.ttc",
+    "C:/Windows/Fonts/msyh.ttc",
+    "C:/Windows/Fonts/simhei.ttf",
+    "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
+)
+
+
+def font_file(requested):
+    try:
+        from PIL import ImageFont
+    except ImportError as exc:
+        raise ValueError("绘图需要 Pillow，请先在项目根目录运行 python -m pip install .") from exc
+    for name in ([requested] if requested else FONT_CANDIDATES):
+        try:
+            ImageFont.truetype(str(name), 22)
+            return str(name)
+        except OSError:
+            continue
+    raise ValueError("未找到可用中文字体，请用 --font 指定中文字体文件。")
+
+
+def inside(root, path):
+    # Both the input JSON and photo paths may have come from another checkout.
+    full = path.resolve()
+    if not full.is_relative_to(root) or full != path.absolute():
+        raise ValueError(f"路径须位于当前档案中，且不能经过符号链接：{path}")
+    return full
+
+
 MEALS = ("早餐", "午餐", "晚餐")
 
 
@@ -28,14 +63,16 @@ def section(markdown, heading):
     return match.group(1).strip() if match else ""
 
 
-def measurement(value, suffix=""):
+def measurement(value, suffix="", *, signed=False):
     value = value.removesuffix(suffix).strip()
-    return float(value) if re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", value) else None
+    pattern = (r"[+-]?" if signed else "") + r"[0-9]+(?:\.[0-9]+)?"
+    value = value.replace("−", "-")
+    return float(value) if re.fullmatch(pattern, value) else None
 
 
-def collect_body_trends(end):
+def collect_body_trends(end, root):
     trends = {"weight_kg": [], "body_fat_pct": [], "waist_cm": []}
-    for row in table_rows(read_markdown(ROOT / "profile/身体数据.md")):
+    for row in table_rows(read_markdown(inside(root, root / "profile/身体数据.md"))):
         if len(row) < 6 or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", row[0]):
             continue
         day, weight, fat, _, waist, notes = row[:6]
@@ -51,8 +88,9 @@ def collect_body_trends(end):
                 continue
             point = {"date": day, "value": value}
             if key == "waist_cm":
-                if "实测于 12/15" in notes and day == "2026-12-14":
-                    point["measured_on"] = "2026-12-15"
+                actual = re.search(r"实测于 [^]]+\]\([^)]*daily/(\d{4}-\d{2}-\d{2})/", notes)
+                if actual:
+                    point["measured_on"] = actual.group(1)
                     if date.fromisoformat(point["measured_on"]) > end:
                         continue
                 point["comparable"] = not any(flag in notes for flag in ("待确认", "未确认"))
@@ -62,9 +100,9 @@ def collect_body_trends(end):
     return {key: sorted(points, key=lambda point: point["date"]) for key, points in trends.items()}
 
 
-def training_overview():
+def training_overview(root):
     overview = {}
-    for row in table_rows(read_markdown(ROOT / "profile/训练总览.md")):
+    for row in table_rows(read_markdown(inside(root, root / "profile/训练总览.md"))):
         if len(row) != 4:
             continue
         day = re.search(r"daily/(\d{4}-\d{2}-\d{2})/", row[0])
@@ -73,7 +111,7 @@ def training_overview():
     return overview
 
 
-def meal_photos(folder, markdown):
+def meal_photos(folder, markdown, root):
     photos = []
     seen = set()
     for line in section(markdown, "饮食").splitlines():
@@ -81,13 +119,13 @@ def meal_photos(folder, markdown):
             path = folder / filename
             if path.parent != folder or path.suffix.lower() not in {".jpg", ".jpeg", ".png", ".webp", ".heic"}:
                 continue
-            if path.is_file() and path not in seen:
-                photos.append({"label": label, "path": path.relative_to(ROOT).as_posix()})
+            if inside(root, path).is_file() and path not in seen:
+                photos.append({"label": label, "path": path.relative_to(root).as_posix()})
                 seen.add(path)
     for meal in MEALS:
         path = folder / f"{meal}.jpg"
-        if path.is_file() and path not in seen:
-            photos.append({"label": meal, "path": path.relative_to(ROOT).as_posix()})
+        if inside(root, path).is_file() and path not in seen:
+            photos.append({"label": meal, "path": path.relative_to(root).as_posix()})
     return photos
 
 
@@ -103,9 +141,9 @@ def food_summary(markdown):
             values = []
             if col is not None:
                 for row in rows[i + 2:]:
-                    if not re.search(r"\d{1,2}/\d{1,2}", row[0]):
+                    if not re.search(r"\d{1,2}/\d{1,2}|\d{4}-\d{2}-\d{2}", row[0]):
                         break
-                    if col < len(row) and (value := measurement(row[col])) is not None:
+                    if col < len(row) and (value := measurement(row[col], signed=key == "缺口")) is not None:
                         values.append(value)
             if values:
                 parts.append(f"{len(values)} 天{label}约 {sum(values)/len(values):.0f} {unit}")
@@ -115,7 +153,8 @@ def food_summary(markdown):
     return "本周暂无逐日饮食统计。"
 
 
-def collect(start, output):
+def collect(start, output, root):
+    output = inside(root, output)
     if start.weekday() != 0:
         raise ValueError("周起始日期必须是周一")
 
@@ -123,12 +162,12 @@ def collect(start, output):
     data = json.loads(output.read_text(encoding="utf-8")) if output.is_file() else {}
     if data.get("start", start.isoformat()) != start.isoformat():
         raise ValueError("输出文件已有其他周的数据")
-    overview = training_overview()
+    overview = training_overview(root)
     training, meals = [], []
     for offset in range(7):
         day = (start + timedelta(days=offset)).isoformat()
-        folder = ROOT / "daily" / day
-        record = read_markdown(folder / "记录.md")
+        folder = inside(root, root / "daily" / day)
+        record = read_markdown(inside(root, folder / "记录.md"))
         details = section(record, "训练")
         focus, strength, cardio = overview.get(day, [
             "休息" if "休息日" in details else "见训练记录" if details else "未记录",
@@ -139,16 +178,16 @@ def collect(start, output):
             "date": day, "focus": focus, "strength": strength,
             "cardio": cardio, "details_markdown": details,
         })
-        meals.append({"date": day, "photos": meal_photos(folder, record)})
+        meals.append({"date": day, "photos": meal_photos(folder, record, root)})
 
     end = start + timedelta(days=6)
     data.update({
         "start": start.isoformat(),
         "end": end.isoformat(),
-        "body_trends": collect_body_trends(end + timedelta(days=1)),
+        "body_trends": collect_body_trends(end + timedelta(days=1), root),
         "training_table": training,
         "meal_photos": meals,
-        "review_markdown": read_markdown(output.with_name("复盘.md")).strip(),
+        "review_markdown": read_markdown(inside(root, output.with_name("复盘.md"))).strip(),
     })
     if not data.get("food_note") or data.get("food_note_auto"):
         data["food_note"] = food_summary(data["review_markdown"])
@@ -163,7 +202,7 @@ def collect(start, output):
         temporary_path.unlink(missing_ok=True)
 
 
-def render(data, font_path):
+def render(data, font_path, root):
     from PIL import Image, ImageDraw, ImageFont, ImageOps
 
     start = date.fromisoformat(data["start"])
@@ -186,9 +225,10 @@ def render(data, font_path):
     def panel(x, y, width, height, fill="#ffffff"):
         draw.rounded_rectangle((x, y, x + width, y + height), 18, fill=fill)
 
+    first_day = date.fromisoformat(workspace.settings(root)["start_date"])
     panel(32, 28, 1056, 99, "#15352f")
     text(55, 42, f"BodyLab  /  {start} — {dates[-1]:%m-%d}", 19, "#a9dac3")
-    text(55, 70, "第一周复盘" if start == date(2026, 12, 7) else "每周复盘", 34, "#ffffff")
+    text(55, 70, "第一周复盘" if start == first_day - timedelta(days=first_day.weekday()) else "每周复盘", 34, "#ffffff")
 
     panel(32, 142, 1056, 211)
     text(55, 157, "身体数据", 28)
@@ -219,7 +259,7 @@ def render(data, font_path):
         for col, meal in enumerate(MEALS):
             x = 161 + 302 * col
             filename, label = entry.get("meals", {}).get(meal, [meal + ".jpg", meal])
-            photo = ROOT / "daily" / day.isoformat() / filename
+            photo = inside(root, root / "daily" / day.isoformat() / filename)
             text(x, y + 10, label, 19)
             if filename and photo.is_file():
                 with Image.open(photo) as source:
@@ -237,7 +277,7 @@ def render(data, font_path):
     return image
 
 
-def render_week(data, font_path):
+def render_week(data, font_path, root):
     from PIL import Image, ImageDraw, ImageFont, ImageOps
 
     width = 1240
@@ -285,8 +325,11 @@ def render_week(data, font_path):
     heading(draw, 190, "身体趋势")
     caption = "仅比较周一晨测。"
     waist = data["body_trends"]["waist_cm"]
-    if any(p.get("measured_on") for p in waist):
-        caption += "12/14 栏的腰围基线实测于 12/15。"
+    for point in waist:
+        if point.get("measured_on"):
+            day = date.fromisoformat(point["date"])
+            measured = date.fromisoformat(point["measured_on"])
+            caption += f"{day:%m/%d} 栏的腰围基线实测于 {measured:%m/%d}。"
     if any(not p.get("comparable", True) for p in waist):
         caption += "空心点表示腰围测量位置待确认。"
     draw.text((49, 240), caption, muted, font=font(22))
@@ -350,10 +393,12 @@ def render_week(data, font_path):
         review.append((size, wrap(clean, size, 1060)))
     gallery_height = sum(58 + max(1, (len(day["photos"]) + 2) // 3) * 280 for day in data["meal_photos"])
     review_height = sum(len(lines) * (size + 9) + 10 for size, lines in review)
-    food_image, draw = canvas(334 + gallery_height, "本周饮食照片")
+    note = wrap(data.get("food_note") or food_summary(data["review_markdown"]), 22, 1120)
+    extra = (len(note) - 1) * 31
+    food_image, draw = canvas(334 + gallery_height + extra, "本周饮食照片")
     heading(draw, 190, "本周饮食")
-    text_lines(draw, 49, 239, wrap(data.get("food_note") or food_summary(data["review_markdown"]), 22, 1120), 22, muted)
-    y = 290
+    text_lines(draw, 49, 239, note, 22, muted)
+    y = 290 + extra
     for day in data["meal_photos"]:
         draw.text((48, y), day["date"][5:].replace("-", "/"), accent, font=font(28))
         y += 58
@@ -363,7 +408,7 @@ def render_week(data, font_path):
             x = 48 + index % 3 * 386
             top = y + index // 3 * 280
             card(draw, (x, top, x+372, top+263))
-            with Image.open(ROOT / photo["path"]) as source:
+            with Image.open(inside(root, root / photo["path"])) as source:
                 fitted = ImageOps.contain(ImageOps.exif_transpose(source).convert("RGB"), (352, 214))
             food_image.paste(fitted, (x + (372-fitted.width)//2, top + 10 + (214-fitted.height)//2))
             draw.text((x+14, top+228), photo["label"], ink, font=font(21))
@@ -378,35 +423,41 @@ def render_week(data, font_path):
     return training_image, food_image, review_image
 
 
+def report(source, output, root, font=None):
+    data = json.loads(inside(root, source).read_text(encoding="utf-8"))
+    output = inside(root, output)
+    required = {"body_trends", "training_table", "meal_photos", "review_markdown"}
+    if not required.issubset(data):
+        raise ValueError("请先用 --collect 生成完整的总结数据")
+    images = render_week(data, font_file(font), root)
+    output.mkdir(parents=True, exist_ok=True)
+    for image, name in zip(images, ("身体趋势与训练.png", "饮食照片.png", "复盘总结.png")):
+        image.save(inside(root, output / name), optimize=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("data", type=Path, nargs="?", help="绘图输入 JSON，汇总时省略")
     parser.add_argument("output", type=Path)
     parser.add_argument("--collect", type=date.fromisoformat, metavar="YYYY-MM-DD", help="汇总指定周一开始的一周并输出 JSON")
     parser.add_argument("--report", action="store_true", help="生成三张周总结图，输出路径为目录")
-    parser.add_argument("--font", default=MAC_FONT, help="支持中文的字体路径")
+    parser.add_argument("--font", help="支持中文的字体路径")
     args = parser.parse_args()
-    if args.collect:
-        if args.data is not None:
-            parser.error("汇总模式只需要输出路径")
-        try:
-            collect(args.collect, args.output)
-        except ValueError as error:
-            parser.error(str(error))
-        return
-    if args.data is None:
-        parser.error("绘图需要输入 JSON")
-    data = json.loads(args.data.read_text(encoding="utf-8"))
-    if args.report:
-        required = {"body_trends", "training_table", "meal_photos", "review_markdown"}
-        if not required.issubset(data):
-            parser.error("请先用 --collect 生成完整的总结数据")
-        images = render_week(data, args.font)
-        args.output.mkdir(parents=True, exist_ok=True)
-        for image, name in zip(images, ("身体趋势与训练.png", "饮食照片.png", "复盘总结.png")):
-            image.save(args.output / name, optimize=True)
-    else:
-        render(data, args.font).save(args.output, optimize=True)
+    try:
+        root = workspace.active()
+        if args.collect:
+            if args.data is not None or args.report:
+                parser.error("汇总模式只需要输出路径")
+            collect(args.collect, args.output, root)
+        elif args.data is None:
+            parser.error("绘图需要输入 JSON")
+        elif args.report:
+            report(args.data, args.output, root, args.font)
+        else:
+            data = json.loads(inside(root, args.data).read_text(encoding="utf-8"))
+            render(data, font_file(args.font), root).save(inside(root, args.output), optimize=True)
+    except (ValueError, OSError) as error:
+        parser.error(str(error))
 
 
 if __name__ == "__main__":

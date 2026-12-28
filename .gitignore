@@ -1,0 +1,13 @@
+# 每台设备单独选择档案。仅维护者的 owner 目录随这个仓库发布。
+/.bodylab-active
+/workspaces/*
+!/workspaces/owner/
+.venv/
+.idea/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.DS_Store
+.env

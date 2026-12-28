@@ -1,5 +1,13 @@
 [project]
 name = "bodylab"
-version = "0.1.0"
+version = "0.2.0"
+description = "Personal fitness journals and weekly reports for local agents"
 requires-python = ">=3.9"
-dependencies = []
+dependencies = ["Pillow>=10", "tzdata; sys_platform == 'win32'"]
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = []
