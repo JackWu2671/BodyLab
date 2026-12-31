@@ -46,6 +46,7 @@ def inside(root, path):
 
 
 MEALS = ("早餐", "午餐", "晚餐")
+DAY_LINK = re.escape(workspace.DAILY_DIR) + r"/(\d{4}-\d{2}-\d{2})/"
 
 
 def read_markdown(path):
@@ -88,7 +89,7 @@ def collect_body_trends(end, root):
                 continue
             point = {"date": day, "value": value}
             if key == "waist_cm":
-                actual = re.search(r"实测于 [^]]+\]\([^)]*daily/(\d{4}-\d{2}-\d{2})/", notes)
+                actual = re.search(r"实测于 [^]]+\]\([^)]*" + DAY_LINK, notes)
                 if actual:
                     point["measured_on"] = actual.group(1)
                     if date.fromisoformat(point["measured_on"]) > end:
@@ -105,7 +106,7 @@ def training_overview(root):
     for row in table_rows(read_markdown(inside(root, root / "profile/训练总览.md"))):
         if len(row) != 4:
             continue
-        day = re.search(r"daily/(\d{4}-\d{2}-\d{2})/", row[0])
+        day = re.search(DAY_LINK, row[0])
         if day:
             overview[day.group(1)] = row[1:]
     return overview
@@ -166,7 +167,7 @@ def collect(start, output, root):
     training, meals = [], []
     for offset in range(7):
         day = (start + timedelta(days=offset)).isoformat()
-        folder = inside(root, root / "daily" / day)
+        folder = inside(root, root / workspace.DAILY_DIR / day)
         record = read_markdown(inside(root, folder / "记录.md"))
         details = section(record, "训练")
         focus, strength, cardio = overview.get(day, [
@@ -259,7 +260,7 @@ def render(data, font_path, root):
         for col, meal in enumerate(MEALS):
             x = 161 + 302 * col
             filename, label = entry.get("meals", {}).get(meal, [meal + ".jpg", meal])
-            photo = inside(root, root / "daily" / day.isoformat() / filename)
+            photo = inside(root, root / workspace.DAILY_DIR / day.isoformat() / filename)
             text(x, y + 10, label, 19)
             if filename and photo.is_file():
                 with Image.open(photo) as source:
