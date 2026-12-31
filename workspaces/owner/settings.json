@@ -1,17 +1,92 @@
 {
   "timezone": "Asia/Shanghai",
   "start_date": "2026-12-07",
-  "goal": "减脂保肌，建立训练习惯，目标体脂率约 14%",
-  "profile": {"sex": "男", "age_at_start": 32, "height_cm": 180, "activity": "久坐"},
+  "goal": "减脂保肌，建立训练习惯。2027 年 2 月 7 日前后的阶段目标为体脂率约 14%，最终目标为体脂率 12%，最终期限未定。",
+  "profile": {
+    "sex": "男",
+    "age_at_start": 32,
+    "height_cm": 180,
+    "activity": "久坐",
+    "training_experience": "2026-12-07 首次开始训练",
+    "equipment": "可去健身房",
+    "constraints": "建档时自述无饮食限制、旧伤或慢性病"
+  },
   "nutrition": [
-    {"from": "2026-12-07", "kcal": 1900, "protein_g": 140, "carbs_g": 200, "fat_g": 60},
-    {"from": "2026-12-21", "kcal": 1900, "protein_g": 120, "carbs_g": 220, "fat_g": 60}
+    {
+      "from": "2026-12-07",
+      "kcal": 1900,
+      "protein_g": 140,
+      "carbs_g": 200,
+      "fat_g": 60,
+      "basis": {
+        "energy_reference_date": "2026-12-07",
+        "resting_kcal_per_day": 1668,
+        "non_training_activity_factor": 1.2,
+        "non_training_kcal_per_day": 2001,
+        "tdee_range_kcal_per_day": [2200, 2500],
+        "fat_loss_goal": {
+          "baseline_date": "2026-12-07",
+          "target_date": "2027-02-07",
+          "days": 62,
+          "target_body_fat_pct": 14.0,
+          "assumption": "去脂体重保持不变，按每公斤减重的经验值粗估",
+          "fat_free_mass_kg": 56.36,
+          "estimated_target_weight_kg": 65.53,
+          "estimated_weight_loss_kg": 4.22,
+          "kcal_per_kg": 7700,
+          "estimated_total_deficit_kcal": 32474,
+          "estimated_deficit_kcal_per_day": 524,
+          "baseline_source": "daily-review/2026-12-07/记录.md"
+        },
+        "target_deficit_kcal_per_day": 500,
+        "expected_deficit_range_kcal_per_day": [300, 600],
+        "energy_note": "首周计划用 Mifflin–St Jeor 公式估算静息消耗。1667.5 × 久坐系数 1.2 = 2001。计入每周三次力量训练等活动后暂估 2200–2500。按 62 天反推日均缺口约 524（首周计划记为约 525），首周复盘按约 500 对照。扣除 500 得到预算范围 1700–2000，训练日和休息日统一试行 1900。",
+        "macro_note": "蛋白质约 2.0 g/kg，取 140 g。脂肪 60 g，剩余热量分配给碳水。"
+      }
+    },
+    {
+      "from": "2026-12-21",
+      "kcal": 1900,
+      "protein_g": 120,
+      "carbs_g": 220,
+      "fat_g": 60,
+      "basis": {
+        "energy_reference_date": "2026-12-07",
+        "resting_kcal_per_day": 1668,
+        "non_training_activity_factor": 1.2,
+        "non_training_kcal_per_day": 2001,
+        "tdee_range_kcal_per_day": [2200, 2500],
+        "fat_loss_goal": {
+          "baseline_date": "2026-12-07",
+          "target_date": "2027-02-07",
+          "days": 62,
+          "target_body_fat_pct": 14.0,
+          "assumption": "去脂体重保持不变，按每公斤减重的经验值粗估",
+          "fat_free_mass_kg": 56.36,
+          "estimated_target_weight_kg": 65.53,
+          "estimated_weight_loss_kg": 4.22,
+          "kcal_per_kg": 7700,
+          "estimated_total_deficit_kcal": 32474,
+          "estimated_deficit_kcal_per_day": 524,
+          "baseline_source": "daily-review/2026-12-07/记录.md"
+        },
+        "target_deficit_kcal_per_day": 500,
+        "expected_deficit_range_kcal_per_day": [300, 600],
+        "energy_note": "沿用 12 月 7 日的消耗假设、日均缺口参考和每日 1900 千卡预算。本期只调整营养素分配，未重新估算全天消耗。",
+        "macro_note": "按 12 月 21 日晨重和训练安排，蛋白质取 120 g（约 1.74 g/kg），脂肪维持 60 g，碳水按 (1900 − 120 × 4 − 60 × 9) ÷ 4 = 220 g。"
+      }
+    }
   ],
   "preferences": {
-    "meals": "餐照默认吃完，鸡肉去皮。三蛋玉米按 2 全蛋、1 蛋白和一段玉米。标准去皮双鸡腿饭按食谱记 650 千卡。加餐按实际吃喝计。",
+    "meals": "餐照默认吃完，鸡肉去皮。三蛋玉米按 2 全蛋、1 蛋白和一段玉米。标准去皮双鸡腿饭按食谱记 650 千卡。加餐按实际吃喝计。不安排欺骗餐，聚餐照常计入。避免主动摄入添加糖，食堂用糖不明时记为未知。",
     "supplement": "一勺 ON 乳清水冲暂估 120 千卡、蛋白质 24 g、碳水 3 g、脂肪 1 g。",
     "water": "休息日约 1.7–2.0 L，训练日约 2.0–2.5 L，含冲粉和训练用水。",
     "training": "哑铃默认单只，双手共持一只时记录总重。常用训练时间 21:30–22:30。",
-    "measurements": "腰围基线 84.5 cm 归入 2026-12-14 栏，实测于 12/15，周一晨起按肚脐中心记录。"
+    "measurements": "腰围基线 84.5 cm 归入 2026-12-14 栏，实测于 12/15，周一晨起按肚脐中心记录。如厕后、吃喝前用同一台秤。软尺水平绕过肚脐中心，自然呼气末读数。本人怀疑薄荷体脂秤读数偏高，计划到健身房复测。按设备区分读数，分别跟踪趋势，不预设固定差值。",
+    "sleep": "建档时通常约 7 小时，目标每晚 7.5–8 小时。"
+  },
+  "goal_period": {
+    "months": 2,
+    "approx_end": "2027-02-07"
   }
 }
